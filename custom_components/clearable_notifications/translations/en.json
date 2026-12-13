@@ -9,14 +9,16 @@
           "auto_clear_warning": "Auto-clear warnings after",
           "auto_clear_critical": "Auto-clear critical after",
           "mobile_devices": "Send to phones",
-          "mobile_min_severity": "Lowest severity sent to phones"
+          "mobile_min_severity": "Lowest severity sent to phones",
+          "mobile_home_only": "Only phones that are at home"
         },
         "data_description": {
           "auto_clear_info": "Default for info notifications. Leave empty to never auto-clear.",
           "auto_clear_warning": "Default for warnings. Leave empty to never auto-clear.",
           "auto_clear_critical": "Default for critical notifications. Leave empty to never auto-clear.",
           "mobile_devices": "Phones with the Home Assistant Companion app. Active notifications appear on them and disappear when cleared or read. Marking as read or swiping away on the phone acknowledges the notification.",
-          "mobile_min_severity": "Less severe notifications stay off the phones."
+          "mobile_min_severity": "Less severe notifications stay off the phones.",
+          "mobile_home_only": "Uses each phone's location from the Companion app. Phones that come home get the notifications that are still active. Clearing or reading a notification still removes it from all phones."
         }
       }
     },
@@ -328,14 +330,16 @@
           "auto_clear_warning": "Auto-clear warnings after",
           "auto_clear_critical": "Auto-clear critical after",
           "mobile_devices": "Send to phones",
-          "mobile_min_severity": "Lowest severity sent to phones"
+          "mobile_min_severity": "Lowest severity sent to phones",
+          "mobile_home_only": "Only phones that are at home"
         },
         "data_description": {
           "auto_clear_info": "Default for info notifications. Leave empty to never auto-clear.",
           "auto_clear_warning": "Default for warnings. Leave empty to never auto-clear.",
           "auto_clear_critical": "Default for critical notifications. Leave empty to never auto-clear.",
           "mobile_devices": "Phones with the Home Assistant Companion app. Active notifications appear on them and disappear when cleared or read. Marking as read or swiping away on the phone acknowledges the notification.",
-          "mobile_min_severity": "Less severe notifications stay off the phones."
+          "mobile_min_severity": "Less severe notifications stay off the phones.",
+          "mobile_home_only": "Uses each phone's location from the Companion app. Phones that come home get the notifications that are still active. Clearing or reading a notification still removes it from all phones."
         }
       }
     }

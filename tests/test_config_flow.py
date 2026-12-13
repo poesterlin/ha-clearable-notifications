@@ -77,6 +77,7 @@ async def test_user_step_suggests_info_hour(hass: HomeAssistant) -> None:
         "auto_clear_critical",
         "mobile_devices",
         "mobile_min_severity",
+        "mobile_home_only",
     }
 
 

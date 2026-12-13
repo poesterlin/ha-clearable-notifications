@@ -9,14 +9,16 @@
           "auto_clear_warning": "Warnungen automatisch entfernen nach",
           "auto_clear_critical": "Kritische automatisch entfernen nach",
           "mobile_devices": "An Handys senden",
-          "mobile_min_severity": "Niedrigster Schweregrad für Handys"
+          "mobile_min_severity": "Niedrigster Schweregrad für Handys",
+          "mobile_home_only": "Nur Handys, die zu Hause sind"
         },
         "data_description": {
           "auto_clear_info": "Standard für Info-Benachrichtigungen. Leer lassen, um nie automatisch zu entfernen.",
           "auto_clear_warning": "Standard für Warnungen. Leer lassen, um nie automatisch zu entfernen.",
           "auto_clear_critical": "Standard für kritische Benachrichtigungen. Leer lassen, um nie automatisch zu entfernen.",
           "mobile_devices": "Handys mit der Home Assistant Companion App. Aktive Benachrichtigungen erscheinen dort und verschwinden, wenn sie entfernt oder gelesen werden. Gelesen oder Wegwischen auf dem Handy bestätigt die Benachrichtigung.",
-          "mobile_min_severity": "Weniger wichtige Benachrichtigungen werden nicht an Handys gesendet."
+          "mobile_min_severity": "Weniger wichtige Benachrichtigungen werden nicht an Handys gesendet.",
+          "mobile_home_only": "Verwendet den Standort jedes Handys aus der Companion App. Handys, die nach Hause kommen, erhalten die noch aktiven Benachrichtigungen. Entfernen oder Lesen entfernt eine Benachrichtigung trotzdem von allen Handys."
         }
       }
     },
@@ -328,14 +330,16 @@
           "auto_clear_warning": "Warnungen automatisch entfernen nach",
           "auto_clear_critical": "Kritische automatisch entfernen nach",
           "mobile_devices": "An Handys senden",
-          "mobile_min_severity": "Niedrigster Schweregrad für Handys"
+          "mobile_min_severity": "Niedrigster Schweregrad für Handys",
+          "mobile_home_only": "Nur Handys, die zu Hause sind"
         },
         "data_description": {
           "auto_clear_info": "Standard für Info-Benachrichtigungen. Leer lassen, um nie automatisch zu entfernen.",
           "auto_clear_warning": "Standard für Warnungen. Leer lassen, um nie automatisch zu entfernen.",
           "auto_clear_critical": "Standard für kritische Benachrichtigungen. Leer lassen, um nie automatisch zu entfernen.",
           "mobile_devices": "Handys mit der Home Assistant Companion App. Aktive Benachrichtigungen erscheinen dort und verschwinden, wenn sie entfernt oder gelesen werden. Gelesen oder Wegwischen auf dem Handy bestätigt die Benachrichtigung.",
-          "mobile_min_severity": "Weniger wichtige Benachrichtigungen werden nicht an Handys gesendet."
+          "mobile_min_severity": "Weniger wichtige Benachrichtigungen werden nicht an Handys gesendet.",
+          "mobile_home_only": "Verwendet den Standort jedes Handys aus der Companion App. Handys, die nach Hause kommen, erhalten die noch aktiven Benachrichtigungen. Entfernen oder Lesen entfernt eine Benachrichtigung trotzdem von allen Handys."
         }
       }
     }

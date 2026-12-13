@@ -59,6 +59,7 @@ Notifications can be sent to phones running the Home Assistant Companion app (An
 - Clearing or acknowledging it, from anywhere, removes it from every phone.
 - The phone notification has **Mark as read** (acknowledges) and **Dismiss** (clears) buttons. Swiping it away on Android acknowledges it too.
 - Turn **Send to phones** off on a notification to keep only that one off the phones.
+- **Only phones that are at home** skips phones whose Companion app location (their `device_tracker`) is away or in another zone. A phone that comes home gets the notifications that are still active and unread. Clearing or acknowledging still removes a notification from every phone, also from those that are away. Phones without a location tracker are treated as at home.
 
 On Android, each severity has its own notification channel ("Clearable notifications: info", "…: warning", "…: critical"). Android fixes a channel's sound and importance the first time it is used, so change them later in the Android settings for the Companion app. Warnings and critical notifications are sent with high priority so they arrive right away; critical ones are time-sensitive on iOS.
 

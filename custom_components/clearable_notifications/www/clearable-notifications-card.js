@@ -2,7 +2,7 @@
 (() => {
   const DOMAIN = "clearable_notifications";
   const CARD_TYPE = "clearable-notifications-card";
-  const VERSION = "0.5.0";
+  const VERSION = "0.6.0";
   const SEVERITIES = ["info", "warning", "critical"];
   const RANK = { info: 1, warning: 2, critical: 3 };
   const SEVERITY_COLOR = {

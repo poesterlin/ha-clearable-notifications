@@ -32,6 +32,7 @@ CONF_AUTO_CLEAR_DEFAULTS: Final = {
 # severity that is pushed.
 CONF_MOBILE_DEVICES: Final = "mobile_devices"
 CONF_MOBILE_MIN_SEVERITY: Final = "mobile_min_severity"
+CONF_MOBILE_HOME_ONLY: Final = "mobile_home_only"
 
 DEFAULT_HUB_OPTIONS: Final = {
     CONF_AUTO_CLEAR_DEFAULTS[SEVERITY_INFO]: {"hours": 1, "minutes": 0, "seconds": 0},

@@ -5,6 +5,10 @@ actions, tagged per notification so updates replace the phone notification and
 clearing or acknowledging removes it again. The other direction works through
 the app's events: its "Mark as read" and "Dismiss" buttons acknowledge or clear
 the notification, and swiping it away (Android) acknowledges it.
+
+With "only phones at home", phones whose Companion app location tracker is
+away are skipped when a notification is sent, and get the notifications that
+are still active once they come home. Removals always go to every phone.
 """
 
 from __future__ import annotations
@@ -15,13 +19,16 @@ from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.const import STATE_HOME, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import slugify
 
 from .const import (
     CONF_MOBILE_DEVICES,
+    CONF_MOBILE_HOME_ONLY,
     CONF_MOBILE_MIN_SEVERITY,
     DOMAIN,
     EVENT_NOTIFICATION,
@@ -76,6 +83,8 @@ class MobileSync:
         self.hass = hass
         self._entry = entry
         self._devices: list[str] = list(entry.options.get(CONF_MOBILE_DEVICES, []))
+        self._home_only: bool = entry.options.get(CONF_MOBILE_HOME_ONLY, False)
+        self._trackers: dict[str, str] = {}  # tracker entity ID -> device ID
         self._min_rank = SEVERITY_RANK.get(
             entry.options.get(CONF_MOBILE_MIN_SEVERITY, SEVERITY_INFO), 1
         )
@@ -99,6 +108,18 @@ class MobileSync:
         entry.async_on_unload(
             self.hass.bus.async_listen(EVENT_MOBILE_CLEARED, self._async_swiped)
         )
+        if self._home_only:
+            self._trackers = {
+                tracker: device_id
+                for device_id in self._devices
+                if (tracker := self._tracker(device_id)) is not None
+            }
+            if self._trackers:
+                entry.async_on_unload(
+                    async_track_state_change_event(
+                        self.hass, list(self._trackers), self._async_moved
+                    )
+                )
 
     # ------------------------------------------------------------ HA -> phone
 
@@ -130,7 +151,9 @@ class MobileSync:
                 SEVERITY_RANK[severity] <= SEVERITY_RANK.get(previous[0], 0)
             )
             self._pushed[notification_id] = content
-            self._send(self._notification(entity, severity, quiet))
+            self._send(
+                self._notification(entity, severity, quiet), home_only=self._home_only
+            )
         elif change in ("cleared", "acknowledged"):
             # Also after a restart, when nothing is recorded in _pushed: the
             # phone may still show it from before.
@@ -176,16 +199,29 @@ class MobileSync:
             "data": data,
         }
 
-    def _send(self, payload: dict[str, Any]) -> None:
+    def _send(
+        self,
+        payload: dict[str, Any],
+        *,
+        home_only: bool = False,
+        device_id: str | None = None,
+    ) -> None:
         if self._devices:
             self.hass.async_create_task(
-                self._async_send(payload), f"{DOMAIN} mobile notification"
+                self._async_send(payload, home_only, device_id),
+                f"{DOMAIN} mobile notification",
             )
 
-    async def _async_send(self, payload: dict[str, Any]) -> None:
+    async def _async_send(
+        self, payload: dict[str, Any], home_only: bool, device_id: str | None
+    ) -> None:
         # One at a time, so a clear never overtakes the notification it removes.
         async with self._lock:
-            for service in self._services():
+            for phone, service in self._services():
+                if device_id is not None and phone != device_id:
+                    continue
+                if home_only and self._away(phone):
+                    continue
                 try:
                     await self.hass.services.async_call(
                         "notify", service, payload, blocking=True
@@ -195,10 +231,10 @@ class MobileSync:
                         "Could not send the notification to notify.%s: %s", service, err
                     )
 
-    def _services(self) -> list[str]:
-        """Resolve the selected devices to their notify actions."""
+    def _services(self) -> list[tuple[str, str]]:
+        """Resolve the selected devices to (device ID, notify action) pairs."""
         device_registry = dr.async_get(self.hass)
-        services: list[str] = []
+        services: list[tuple[str, str]] = []
         for device_id in self._devices:
             device = device_registry.async_get(device_id)
             service = None
@@ -220,9 +256,51 @@ class MobileSync:
                     device.name if device else device_id,
                 )
                 continue
-            if service not in services:
-                services.append(service)
+            if all(service != known for _, known in services):
+                services.append((device_id, service))
         return services
+
+    def _tracker(self, device_id: str) -> str | None:
+        """The Companion app's location tracker of a phone."""
+        return next(
+            (
+                entry.entity_id
+                for entry in er.async_entries_for_device(
+                    er.async_get(self.hass), device_id
+                )
+                if entry.domain == "device_tracker"
+            ),
+            None,
+        )
+
+    def _away(self, device_id: str) -> bool:
+        """Whether a phone is known to be away; without a location it is not."""
+        tracker = self._tracker(device_id)
+        state = self.hass.states.get(tracker) if tracker else None
+        return state is not None and state.state not in (
+            STATE_HOME,
+            STATE_UNKNOWN,
+            STATE_UNAVAILABLE,
+        )
+
+    @callback
+    def _async_moved(self, event: Event[EventStateChangedData]) -> None:
+        """Send what is still active to a phone that came home."""
+        old, new = event.data["old_state"], event.data["new_state"]
+        if old is None or new is None or old.state == STATE_HOME or new.state != STATE_HOME:
+            return
+        device_id = self._trackers[event.data["entity_id"]]
+        for entity in self._entry.runtime_data.notifications.values():
+            if (
+                entity.is_on
+                and not entity.acknowledged
+                and self._wanted(entity, entity.severity)
+            ):
+                # alert_once: no second alert if the phone still shows it.
+                self._send(
+                    self._notification(entity, entity.severity, quiet=True),
+                    device_id=device_id,
+                )
 
     # ------------------------------------------------------------ phone -> HA
 

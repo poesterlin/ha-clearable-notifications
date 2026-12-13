@@ -14,7 +14,8 @@ from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.util import slugify
 
 from custom_components.clearable_notifications.const import DOMAIN
 
@@ -25,13 +26,26 @@ LAUNDRY_E = "binary_sensor.laundry"
 TAG = f"clearable_notifications_{FREEZER_ID}"
 
 
-def add_phone(hass: HomeAssistant, name: str) -> str:
-    """Register a Companion app device; return its device ID."""
+def add_phone(hass: HomeAssistant, name: str, location: str | None = None) -> str:
+    """Register a Companion app device; return its device ID.
+
+    With a location, the phone also gets a device tracker in that state.
+    """
     entry = MockConfigEntry(domain="mobile_app", data={"device_name": name}, title=name)
     entry.add_to_hass(hass)
     device = dr.async_get(hass).async_get_or_create(
         config_entry_id=entry.entry_id, identifiers={("mobile_app", name)}, name=name
     )
+    if location is not None:
+        tracker = er.async_get(hass).async_get_or_create(
+            "device_tracker",
+            "mobile_app",
+            f"{name}_tracker",
+            config_entry=entry,
+            device_id=device.id,
+            suggested_object_id=slugify(name),
+        )
+        hass.states.async_set(tracker.entity_id, location)
     return device.id
 
 
@@ -303,3 +317,95 @@ async def test_hub_without_phones_drops_severity(
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["options"] == {}
+
+
+# ------------------------------------------------------------ home only
+
+
+@pytest.fixture
+async def home_only_hub(hass: HomeAssistant, setup_hub, phone_calls):
+    """Pixel 8 is away, the tablet is at home, the old phone has no tracker."""
+    tablet = async_mock_service(hass, "notify", "mobile_app_tablet")
+    legacy = async_mock_service(hass, "notify", "mobile_app_old_phone")
+    await setup_hub(
+        options={
+            "mobile_devices": [
+                add_phone(hass, "Pixel 8", "not_home"),
+                add_phone(hass, "Tablet", "home"),
+                add_phone(hass, "Old phone"),
+            ],
+            "mobile_home_only": True,
+        }
+    )
+    return tablet, legacy
+
+
+async def test_home_only_skips_phones_away(
+    hass: HomeAssistant, home_only_hub, phone_calls
+) -> None:
+    tablet, legacy = home_only_hub
+    await call(hass, "activate", LAUNDRY_E)
+    assert phone_calls == []
+    assert len(tablet) == 1
+    # Without a location the phone is not known to be away.
+    assert len(legacy) == 1
+
+
+@pytest.mark.parametrize("location", ["not_home", "Work"])
+async def test_home_only_coming_home_gets_active(
+    hass: HomeAssistant, home_only_hub, phone_calls, location: str
+) -> None:
+    tablet, _ = home_only_hub
+    hass.states.async_set("device_tracker.pixel_8", location)
+    await call(hass, "activate", LAUNDRY_E)
+    await call(hass, "activate", FREEZER_E, variables={"temp": 1, "room": "a"})
+    await call(hass, "acknowledge", FREEZER_E)
+    await call(hass, "activate", FREEZER_E, severity="info", message="read, skip")
+    assert phone_calls[-1].data["message"] == "clear_notification"
+    phone_calls.clear()
+    tablet.clear()
+
+    hass.states.async_set("device_tracker.pixel_8", "home")
+    await hass.async_block_till_done()
+    # Only the active, unread laundry notification, quietly, only to this phone.
+    (sent,) = pushed(phone_calls)
+    assert sent["data"]["tag"] == f"clearable_notifications_{LAUNDRY_ID}"
+    assert sent["data"]["alert_once"] is True
+    assert tablet == []
+
+    # Staying home (an attribute update) sends nothing again.
+    hass.states.async_set("device_tracker.pixel_8", "home", {"gps_accuracy": 5})
+    await hass.async_block_till_done()
+    assert len(phone_calls) == 1
+
+
+async def test_home_only_removal_reaches_phones_away(
+    hass: HomeAssistant, home_only_hub, phone_calls
+) -> None:
+    tablet, _ = home_only_hub
+    await call(hass, "activate", LAUNDRY_E)
+    await call(hass, "clear", LAUNDRY_E)
+    assert [c.data["message"] for c in phone_calls] == ["clear_notification"]
+    assert len(tablet) == 2
+
+
+async def test_without_home_only_phones_away_get_everything(
+    hass: HomeAssistant, setup_hub, phone_calls
+) -> None:
+    await setup_hub(options={"mobile_devices": [add_phone(hass, "Pixel 8", "not_home")]})
+    await call(hass, "activate", LAUNDRY_E)
+    assert len(phone_calls) == 1
+
+
+async def test_options_flow_home_only(hass: HomeAssistant, setup_hub) -> None:
+    entry = await setup_hub()
+    device_id = add_phone(hass, "Pixel 8")
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"mobile_devices": [device_id], "mobile_home_only": True}
+    )
+    assert result["data"] == {
+        "mobile_devices": [device_id],
+        "mobile_min_severity": "info",
+        "mobile_home_only": True,
+    }

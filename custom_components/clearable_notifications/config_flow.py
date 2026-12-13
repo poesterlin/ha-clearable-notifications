@@ -38,6 +38,7 @@ from .const import (
     CONF_ICON,
     CONF_MESSAGE,
     CONF_MOBILE_DEVICES,
+    CONF_MOBILE_HOME_ONLY,
     CONF_MOBILE_MIN_SEVERITY,
     CONF_NOTIFY_MOBILE,
     CONF_PERSISTENT_NOTIFICATION,
@@ -87,6 +88,7 @@ HUB_SCHEMA = vol.Schema(
                 translation_key="severity",
             )
         ),
+        vol.Optional(CONF_MOBILE_HOME_ONLY, default=False): BooleanSelector(),
     }
 )
 
@@ -105,6 +107,8 @@ def _hub_options(user_input: dict[str, Any]) -> dict[str, Any]:
         options[CONF_MOBILE_MIN_SEVERITY] = user_input.get(
             CONF_MOBILE_MIN_SEVERITY, SEVERITY_INFO
         )
+        if user_input.get(CONF_MOBILE_HOME_ONLY):
+            options[CONF_MOBILE_HOME_ONLY] = True
     return options
 
 
