@@ -19,6 +19,8 @@ from homeassistant.core import callback
 from homeassistant.exceptions import TemplateError
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    DeviceSelector,
+    DeviceSelectorConfig,
     DurationSelector,
     DurationSelectorConfig,
     IconSelector,
@@ -35,6 +37,9 @@ from .const import (
     CONF_AUTO_CLEAR_DEFAULTS,
     CONF_ICON,
     CONF_MESSAGE,
+    CONF_MOBILE_DEVICES,
+    CONF_MOBILE_MIN_SEVERITY,
+    CONF_NOTIFY_MOBILE,
     CONF_PERSISTENT_NOTIFICATION,
     CONF_SEVERITY,
     CONF_TITLE,
@@ -62,24 +67,55 @@ NOTIFICATION_SCHEMA = vol.Schema(
             DurationSelectorConfig(enable_day=True)
         ),
         vol.Required(CONF_PERSISTENT_NOTIFICATION, default=False): BooleanSelector(),
+        vol.Required(CONF_NOTIFY_MOBILE, default=True): BooleanSelector(),
     }
 )
 
 HUB_SCHEMA = vol.Schema(
     {
-        vol.Optional(key): DurationSelector(DurationSelectorConfig(enable_day=True))
-        for key in CONF_AUTO_CLEAR_DEFAULTS.values()
+        **{
+            vol.Optional(key): DurationSelector(DurationSelectorConfig(enable_day=True))
+            for key in CONF_AUTO_CLEAR_DEFAULTS.values()
+        },
+        vol.Optional(CONF_MOBILE_DEVICES): DeviceSelector(
+            DeviceSelectorConfig(integration="mobile_app", multiple=True)
+        ),
+        vol.Optional(CONF_MOBILE_MIN_SEVERITY, default=SEVERITY_INFO): SelectSelector(
+            SelectSelectorConfig(
+                options=SEVERITIES,
+                mode=SelectSelectorMode.DROPDOWN,
+                translation_key="severity",
+            )
+        ),
     }
 )
 
 
 def _hub_options(user_input: dict[str, Any]) -> dict[str, Any]:
-    """Keep only non-zero durations; a missing key means "never"."""
-    return {
+    """Keep only non-zero durations (a missing key means "never") and phones."""
+    options: dict[str, Any] = {
         key: value
         for key, value in user_input.items()
-        if key in CONF_AUTO_CLEAR_DEFAULTS.values() and any(value.values())
+        if key in CONF_AUTO_CLEAR_DEFAULTS.values()
+        and isinstance(value, dict)
+        and any(value.values())
     }
+    if devices := user_input.get(CONF_MOBILE_DEVICES):
+        options[CONF_MOBILE_DEVICES] = list(devices)
+        options[CONF_MOBILE_MIN_SEVERITY] = user_input.get(
+            CONF_MOBILE_MIN_SEVERITY, SEVERITY_INFO
+        )
+    return options
+
+
+def _notification_entry(user_input: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Extract trimmed title and cleaned subentry data from form input."""
+    data = dict(user_input)
+    name = data.pop(CONF_NAME).strip()
+    for key in (CONF_TITLE, CONF_ICON):
+        if key in data and not (data[key] or "").strip():
+            data.pop(key)
+    return name, data
 
 
 class ClearableNotificationsConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -145,12 +181,12 @@ class NotificationSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             errors = self._validate(user_input)
             if not errors:
-                data = dict(user_input)
-                return self.async_create_entry(title=data.pop(CONF_NAME), data=data)
+                title, data = _notification_entry(user_input)
+                return self.async_create_entry(title=title, data=data)
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(
-                NOTIFICATION_SCHEMA, user_input or {}
+                NOTIFICATION_SCHEMA, user_input if user_input is not None else {}
             ),
             errors=errors,
         )
@@ -164,11 +200,15 @@ class NotificationSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             errors = self._validate(user_input)
             if not errors:
-                data = dict(user_input)
+                title, data = _notification_entry(user_input)
                 return self.async_update_and_abort(
-                    self._get_entry(), subentry, title=data.pop(CONF_NAME), data=data
+                    self._get_entry(), subentry, title=title, data=data
                 )
-        suggested = user_input or {CONF_NAME: subentry.title, **subentry.data}
+        suggested = (
+            user_input
+            if user_input is not None
+            else {CONF_NAME: subentry.title, **subentry.data}
+        )
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(NOTIFICATION_SCHEMA, suggested),

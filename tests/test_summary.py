@@ -6,8 +6,14 @@ from datetime import timedelta
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+    mock_restore_cache,
+)
 
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_STATE_CHANGED
+from homeassistant.core import HomeAssistant, State
 
 from custom_components.clearable_notifications.const import DOMAIN
 
@@ -231,3 +237,76 @@ async def test_current_cleared_by_clear(hass: HomeAssistant, hub) -> None:
     await call(hass, "activate", "binary_sensor.laundry")
     await call(hass, "clear", "binary_sensor.laundry")
     assert current(hass) == ("", "", "")
+
+
+async def test_reload_does_not_flicker_summary_sensors(
+    hass: HomeAssistant, hub: MockConfigEntry
+) -> None:
+    await call(
+        hass,
+        "activate",
+        "binary_sensor.freezer_too_warm",
+        variables={"temp": -5, "room": "garage"},
+    )
+    await call(hass, "activate", "binary_sensor.laundry")
+    await hass.async_block_till_done()
+
+    events = async_capture_events(hass, EVENT_STATE_CHANGED)
+    assert await hass.config_entries.async_reload(hub.entry_id)
+    await hass.async_block_till_done()
+
+    def states_for(entity_id: str) -> list[str]:
+        return [
+            e.data["new_state"].state
+            for e in events
+            if e.data["entity_id"] == entity_id and e.data["new_state"] is not None
+        ]
+
+    # Unload/setup during reload should not emit transient empty/zero/unknown states.
+    assert "0" not in states_for(ACTIVE)
+    assert "none" not in states_for(HIGHEST)
+    assert "" not in states_for(CUR_TITLE)
+    assert "unknown" not in states_for(FREEZER_MESSAGE)
+
+    assert hass.states.get(ACTIVE).state == "2"
+    assert hass.states.get(HIGHEST).state == "warning"
+    assert current(hass) == ("Freezer garage", "Freezer at -5 C", "warning")
+    assert hass.states.get(FREEZER_MESSAGE).state == "Freezer at -5 C"
+
+
+async def test_chronological_sort_across_timezone_formats(
+    hass: HomeAssistant, setup_hub
+) -> None:
+    # Earlier instant formatted with +02:00 (11:00+02:00 == 09:00Z),
+    # later instant formatted with fractional seconds and Z (09:00:00.500000Z).
+    mock_restore_cache(
+        hass,
+        [
+            State(
+                "binary_sensor.one",
+                "on",
+                {
+                    "severity": "warning",
+                    "message": "1",
+                    "activated_at": "2026-11-01T11:00:00+02:00",
+                },
+            ),
+            State(
+                "binary_sensor.two",
+                "on",
+                {
+                    "severity": "warning",
+                    "message": "2",
+                    "activated_at": "2026-11-01T09:00:00.500000Z",
+                },
+            ),
+        ],
+    )
+    await setup_hub(
+        [
+            make_subentry("s1", "One", {"message": "1", "severity": "warning"}),
+            make_subentry("s2", "Two", {"message": "2", "severity": "warning"}),
+        ]
+    )
+    notes = hass.states.get(ACTIVE).attributes["notifications"]
+    assert [n["name"] for n in notes] == ["Two", "One"]

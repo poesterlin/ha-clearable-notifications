@@ -75,6 +75,8 @@ async def test_user_step_suggests_info_hour(hass: HomeAssistant) -> None:
         "auto_clear_info",
         "auto_clear_warning",
         "auto_clear_critical",
+        "mobile_devices",
+        "mobile_min_severity",
     }
 
 
@@ -244,13 +246,13 @@ async def test_subentry_reconfigure(hass: HomeAssistant, hub: MockConfigEntry) -
     assert subentry.data["severity"] == "critical"
     assert "title" not in subentry.data
 
-    # After the reload the entity reflects the new configuration.
+    # After the reload the entity reflects the new configuration immediately,
+    # even before the next activation.
     # The entity id is kept by the registry, the friendly name follows the title.
     assert hass.states.get("binary_sensor.freezer_alarm") is None
-    assert (
-        hass.states.get("binary_sensor.freezer_too_warm").attributes["friendly_name"]
-        == "Freezer alarm"
-    )
+    reloaded = hass.states.get("binary_sensor.freezer_too_warm")
+    assert reloaded.attributes["friendly_name"] == "Freezer alarm"
+    assert reloaded.attributes["severity"] == "critical"
     await hass.services.async_call(
         DOMAIN,
         "activate",
@@ -262,3 +264,25 @@ async def test_subentry_reconfigure(hass: HomeAssistant, hub: MockConfigEntry) -
     assert state.attributes["severity"] == "critical"
     assert state.attributes["message"] == "Too warm!"
     assert state.attributes["title"] is None
+
+
+async def test_subentry_trims_name_and_drops_blank_optionals(
+    hass: HomeAssistant, setup_hub
+) -> None:
+    entry = await setup_hub([])
+    result = await _start_subentry(hass, entry)
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {
+            "name": "  Door open  ",
+            "severity": "info",
+            "title": "   ",
+            "message": "Open",
+            "icon": "",
+            "persistent_notification": False,
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Door open"
+    assert "title" not in result["data"]
+    assert "icon" not in result["data"]

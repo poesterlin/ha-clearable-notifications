@@ -7,12 +7,16 @@
         "data": {
           "auto_clear_info": "Auto-clear info after",
           "auto_clear_warning": "Auto-clear warnings after",
-          "auto_clear_critical": "Auto-clear critical after"
+          "auto_clear_critical": "Auto-clear critical after",
+          "mobile_devices": "Send to phones",
+          "mobile_min_severity": "Lowest severity sent to phones"
         },
         "data_description": {
           "auto_clear_info": "Default for info notifications. Leave empty to never auto-clear.",
           "auto_clear_warning": "Default for warnings. Leave empty to never auto-clear.",
-          "auto_clear_critical": "Default for critical notifications. Leave empty to never auto-clear."
+          "auto_clear_critical": "Default for critical notifications. Leave empty to never auto-clear.",
+          "mobile_devices": "Phones with the Home Assistant Companion app. Active notifications appear on them and disappear when cleared or read. Marking as read or swiping away on the phone acknowledges the notification.",
+          "mobile_min_severity": "Less severe notifications stay off the phones."
         }
       }
     },
@@ -37,7 +41,8 @@
             "message": "Message",
             "icon": "Icon",
             "auto_clear_after": "Auto-clear after",
-            "persistent_notification": "Also show in the Home Assistant notification drawer"
+            "persistent_notification": "Also show in the Home Assistant notification drawer",
+            "notify_mobile": "Send to phones"
           },
           "data_description": {
             "name": "Used for the entity name, e.g. \"Freezer too warm\".",
@@ -46,7 +51,8 @@
             "message": "Supports templates, e.g. `Freezer at {{ states('sensor.freezer_temperature') }} °C`. Variables passed to the action are available too.",
             "icon": "Optional. Defaults to an icon matching the severity.",
             "auto_clear_after": "Optional. Clears automatically this long after the last activation. Empty uses the hub default for the severity (set under Configure); 0 never auto-clears.",
-            "persistent_notification": "Mirrors the notification to the sidebar bell. Dismissing it there acknowledges it."
+            "persistent_notification": "Mirrors the notification to the sidebar bell. Dismissing it there acknowledges it.",
+            "notify_mobile": "Sends this notification to the phones chosen under Configure on the integration page."
           }
         },
         "reconfigure": {
@@ -58,7 +64,8 @@
             "message": "Message",
             "icon": "Icon",
             "auto_clear_after": "Auto-clear after",
-            "persistent_notification": "Also show in the Home Assistant notification drawer"
+            "persistent_notification": "Also show in the Home Assistant notification drawer",
+            "notify_mobile": "Send to phones"
           },
           "data_description": {
             "name": "Used for the entity name, e.g. \"Freezer too warm\".",
@@ -67,7 +74,8 @@
             "message": "Supports templates, e.g. `Freezer at {{ states('sensor.freezer_temperature') }} °C`. Variables passed to the action are available too.",
             "icon": "Optional. Defaults to an icon matching the severity.",
             "auto_clear_after": "Optional. Clears automatically this long after the last activation. Empty uses the hub default for the severity (set under Configure); 0 never auto-clears.",
-            "persistent_notification": "Mirrors the notification to the sidebar bell. Dismissing it there acknowledges it."
+            "persistent_notification": "Mirrors the notification to the sidebar bell. Dismissing it there acknowledges it.",
+            "notify_mobile": "Sends this notification to the phones chosen under Configure on the integration page."
           }
         }
       },
@@ -313,17 +321,21 @@
   "options": {
     "step": {
       "init": {
-        "title": "Auto-clear defaults",
-        "description": "Active notifications clear themselves this long after their last activation, unless the notification sets its own auto-clear time.",
+        "title": "Hub settings",
+        "description": "Active notifications clear themselves this long after their last activation, unless the notification sets its own auto-clear time. Notifications can also be sent to phones with the Companion app.",
         "data": {
           "auto_clear_info": "Auto-clear info after",
           "auto_clear_warning": "Auto-clear warnings after",
-          "auto_clear_critical": "Auto-clear critical after"
+          "auto_clear_critical": "Auto-clear critical after",
+          "mobile_devices": "Send to phones",
+          "mobile_min_severity": "Lowest severity sent to phones"
         },
         "data_description": {
           "auto_clear_info": "Default for info notifications. Leave empty to never auto-clear.",
           "auto_clear_warning": "Default for warnings. Leave empty to never auto-clear.",
-          "auto_clear_critical": "Default for critical notifications. Leave empty to never auto-clear."
+          "auto_clear_critical": "Default for critical notifications. Leave empty to never auto-clear.",
+          "mobile_devices": "Phones with the Home Assistant Companion app. Active notifications appear on them and disappear when cleared or read. Marking as read or swiping away on the phone acknowledges the notification.",
+          "mobile_min_severity": "Less severe notifications stay off the phones."
         }
       }
     }

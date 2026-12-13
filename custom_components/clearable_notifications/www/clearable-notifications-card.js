@@ -2,7 +2,7 @@
 (() => {
   const DOMAIN = "clearable_notifications";
   const CARD_TYPE = "clearable-notifications-card";
-  const VERSION = "0.2.1";
+  const VERSION = "0.5.0";
   const SEVERITIES = ["info", "warning", "critical"];
   const RANK = { info: 1, warning: 2, critical: 3 };
   const SEVERITY_COLOR = {
@@ -110,7 +110,7 @@
     },
   };
 
-  const langOf = (hass) => String(hass?.locale?.language || hass?.language || "en");
+  const langOf = (hass) => String(hass?.locale?.language || hass?.language || "en").replace(/_/g, "-");
   const pick = (table, hass) => table[langOf(hass).split("-")[0]] || table.en;
   const fill = (template, values) => template.replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
 
@@ -121,16 +121,27 @@
     if (!entityId.startsWith("binary_sensor.")) return false;
     const entry = hass.entities?.[entityId];
     if (entry) return entry.platform === DOMAIN;
-    const attrs = hass.states[entityId]?.attributes;
+    const attrs = hass.states?.[entityId]?.attributes;
     return !!attrs && "notification_id" in attrs && "severity_rank" in attrs;
+  };
+
+  const makeRtf = (lang) => {
+    try {
+      return new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+    } catch {
+      return new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+    }
   };
 
   const relativeTime = (iso, lang, t) => {
     if (!iso) return "";
-    const seconds = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
+    const ms = new Date(iso).getTime();
+    if (!Number.isFinite(ms)) return "";
+    const seconds = Math.round((ms - Date.now()) / 1000);
     const abs = Math.abs(seconds);
     if (abs < 45 && seconds <= 0) return t.just_now;
-    const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+    const rtf = makeRtf(lang);
+    if (seconds > 0 && seconds < 60) return rtf.format(seconds, "second");
     const minutes = Math.round(seconds / 60);
     if (Math.abs(minutes) < 60) return rtf.format(minutes, "minute");
     const hours = Math.round(seconds / 3600);
@@ -138,14 +149,28 @@
     return rtf.format(Math.round(seconds / 86400), "day");
   };
 
-  const absoluteTime = (iso, lang) =>
-    iso ? new Date(iso).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }) : "";
+  const absoluteTime = (iso, lang) => {
+    if (!iso) return "";
+    const date = new Date(iso);
+    if (!Number.isFinite(date.getTime())) return "";
+    try {
+      return date.toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
+    } catch {
+      return date.toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+    }
+  };
+
+  const timestampOf = (iso) => {
+    const ms = Date.parse(iso);
+    return Number.isFinite(ms) ? ms : -Infinity;
+  };
 
   class ClearableNotificationsCard extends HTMLElement {
     constructor() {
       super();
       this.attachShadow({ mode: "open" });
       this._signature = "";
+      this._busy = new Set();
       this._onClick = this._onClick.bind(this);
       this._onKeyDown = this._onKeyDown.bind(this);
     }
@@ -169,10 +194,18 @@
       if (config.read_action && !["auto", "acknowledge", "clear"].includes(config.read_action)) {
         throw new Error("read_action must be auto, acknowledge or clear");
       }
-      if (config.entities && !Array.isArray(config.entities)) {
+      if (config.entities != null && !Array.isArray(config.entities)) {
         throw new Error("entities must be a list");
       }
-      this._config = { ...DEFAULTS, ...config };
+      this._config = {
+        ...DEFAULTS,
+        ...config,
+        layout: config.layout || DEFAULTS.layout,
+        min_severity: config.min_severity || DEFAULTS.min_severity,
+        read_action: config.read_action || DEFAULTS.read_action,
+        read_icon: config.read_icon || DEFAULTS.read_icon,
+        entities: config.entities ?? DEFAULTS.entities,
+      };
       this._signature = "";
       this._render();
     }
@@ -189,8 +222,10 @@
     connectedCallback() {
       this.shadowRoot.addEventListener("click", this._onClick);
       this.shadowRoot.addEventListener("keydown", this._onKeyDown);
+      clearInterval(this._timer);
       // Keep relative times ("5 minutes ago") fresh.
       this._timer = setInterval(() => {
+        if (!this._config?.show_time || !this._items?.length) return;
         this._signature = "";
         this._render();
       }, 30000);
@@ -200,9 +235,11 @@
       this.shadowRoot.removeEventListener("click", this._onClick);
       this.shadowRoot.removeEventListener("keydown", this._onKeyDown);
       clearInterval(this._timer);
+      this._timer = undefined;
     }
 
     getCardSize() {
+      if (this._config?.hide_when_empty && !this._items?.length) return 0;
       const per = this._config?.layout === "compact" ? 2 : 3;
       return 1 + Math.max(1, this._items?.length || 0) * per;
     }
@@ -214,9 +251,9 @@
     _entityIds() {
       const hass = this._hass;
       if (this._config.entities?.length) {
-        return this._config.entities.map((e) => (typeof e === "string" ? e : e.entity)).filter(Boolean);
+        return this._config.entities.map((e) => (typeof e === "string" ? e : e?.entity)).filter(Boolean);
       }
-      return Object.keys(hass.states).filter((id) => isNotification(hass, id));
+      return Object.keys(hass.states || {}).filter((id) => isNotification(hass, id));
     }
 
     _collect() {
@@ -226,7 +263,7 @@
       const active = [];
       const cleared = [];
       for (const entityId of this._entityIds()) {
-        const stateObj = hass.states[entityId];
+        const stateObj = hass.states?.[entityId];
         if (!stateObj) continue;
         const a = stateObj.attributes;
         const severity = SEVERITIES.includes(a.severity) ? a.severity : "info";
@@ -255,9 +292,9 @@
         (x, y) =>
           Number(x.acknowledged) - Number(y.acknowledged) ||
           RANK[y.severity] - RANK[x.severity] ||
-          String(y.activatedAt).localeCompare(String(x.activatedAt))
+          timestampOf(y.activatedAt) - timestampOf(x.activatedAt)
       );
-      cleared.sort((x, y) => String(y.clearedAt).localeCompare(String(x.clearedAt)));
+      cleared.sort((x, y) => timestampOf(y.clearedAt) - timestampOf(x.clearedAt));
       return { active, cleared: cleared.slice(0, CLEARED_LIMIT) };
     }
 
@@ -271,7 +308,7 @@
       if (!this._config || !this._hass) return;
       const { active, cleared } = this._collect();
       const lang = langOf(this._hass);
-      const signature = JSON.stringify([active, cleared, this._config, this._busy, lang]);
+      const signature = JSON.stringify([active, cleared, this._config, [...this._busy], lang]);
       if (signature === this._signature) return;
       this._signature = signature;
       this._items = [...active, ...cleared];
@@ -289,7 +326,7 @@
       const unread = active.filter((i) => !i.acknowledged);
       const top = [...active].sort((x, y) => RANK[y.severity] - RANK[x.severity])[0]?.severity;
       const readAll = cfg.show_actions && unread.length > 1
-        ? `<button class="text-btn" data-action="read-all" ${this._busy ? "disabled" : ""}>
+        ? `<button class="text-btn" data-action="read-all" ${this._busy.size ? "disabled" : ""}>
              <ha-icon icon="mdi:check-all"></ha-icon><span>${esc(large ? t.read_all : t.acknowledge_all)}</span>
            </button>`
         : "";
@@ -346,7 +383,7 @@
       const heading = item.title || item.name;
       const meta = this._meta(item, lang, t);
       const classes = ["item", item.severity, item.active ? "active" : "cleared", item.acknowledged ? "acked" : "unacked"];
-      const busy = this._busy === item.entityId || this._busy === "all";
+      const busy = this._busy.has(item.entityId) || this._busy.has("all");
       // Unread: "read" (clears or acknowledges per read_action). Already read but
       // still active: offer to dismiss (clear) it so it can always be removed.
       let button = "";
@@ -378,7 +415,7 @@
       const heading = item.title || item.name;
       const meta = this._meta(item, lang, t);
       const classes = ["row", item.severity, item.active ? "active" : "cleared", item.acknowledged ? "acked" : "unacked"];
-      const busy = this._busy === item.entityId || this._busy === "all";
+      const busy = this._busy.has(item.entityId) || this._busy.has("all");
       const actions = cfg.show_actions && item.active
         ? `<div class="actions">
              ${item.acknowledged
@@ -436,7 +473,9 @@
       } else {
         return;
       }
-      this._busy = action === "read-all" ? "all" : entity;
+      if (!Object.keys(calls).length) return;
+      const busyKey = action === "read-all" ? "all" : entity;
+      this._busy.add(busyKey);
       this._render();
       try {
         await Promise.all(
@@ -452,7 +491,7 @@
           })
         );
       } finally {
-        this._busy = undefined;
+        this._busy.delete(busyKey);
         this._signature = "";
         this._render();
       }
@@ -491,7 +530,7 @@
     .hero:focus-visible { box-shadow: 0 0 0 2px var(--sev); }
     .tile-icon { flex: none; width: 80px; height: 80px; border-radius: 20px; display: flex; align-items: center; justify-content: center;
                  background: color-mix(in srgb, var(--sev) 35%, #fff); color: rgba(0, 0, 0, 0.87); --mdc-icon-size: 32px; }
-    .item.critical.unacked .tile-icon { animation: pulse 2s ease-out infinite; }
+    .item.critical.unacked.active .tile-icon { animation: pulse 2s ease-out infinite; }
     .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
     .large .title { font-size: var(--ha-font-size-2xl, 1.5rem); font-weight: 500; line-height: 1.25; color: var(--primary-text-color); overflow-wrap: anywhere; }
     .large .message { font-size: var(--ha-font-size-l, 1.05rem); line-height: 1.4; color: var(--primary-text-color); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -525,7 +564,8 @@
     .row.acked .badge { background: transparent; color: var(--sev); box-shadow: inset 0 0 0 1.5px var(--sev); }
     .row.acked .title, .row.acked .message { color: var(--secondary-text-color); }
     .row.cleared { background: transparent; opacity: 0.65; }
-    .row.cleared::before, .row.cleared .badge { background: var(--disabled-color, #9e9e9e); }
+    .row.cleared::before { background: var(--disabled-color, #9e9e9e); }
+    .row.cleared .badge { background: var(--disabled-color, #9e9e9e); color: #fff; box-shadow: none; }
     .badge { flex: none; width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
              background: var(--sev); color: #fff; --mdc-icon-size: 20px; }
     .row.critical.unacked.active .badge { animation: pulse 2s ease-out infinite; }
@@ -548,7 +588,7 @@
       .large .title { font-size: var(--ha-font-size-xl, 1.25rem); }
     }
     @media (prefers-reduced-motion: reduce) {
-      .item.critical.unacked .tile-icon, .row.critical.unacked.active .badge { animation: none; }
+      .item.critical.unacked.active .tile-icon, .row.critical.unacked.active .badge { animation: none; }
     }
   `;
 
@@ -624,12 +664,12 @@
       const labels = pick(EDITOR_STRINGS, this._hass);
       if (!this._form) {
         this._form = document.createElement("ha-form");
-        this._form.computeLabel = (s) => labels[s.name] ?? s.name;
+        this._form.computeLabel = (s) => pick(EDITOR_STRINGS, this._hass)[s.name] ?? s.name;
         this._form.addEventListener("value-changed", (ev) => {
           const config = { ...ev.detail.value };
           // Drop values equal to defaults to keep YAML tidy.
           for (const [key, value] of Object.entries(config)) {
-            const empty = value === "" || value === undefined || (Array.isArray(value) && !value.length);
+            const empty = value === "" || value === undefined || value === null || (Array.isArray(value) && !value.length);
             if (empty || (key !== "type" && DEFAULTS[key] === value)) delete config[key];
           }
           this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
@@ -638,7 +678,10 @@
       }
       this._form.hass = this._hass;
       this._form.schema = editorSchema(labels, pick(STRINGS, this._hass));
-      this._form.data = { ...DEFAULTS, ...this._config };
+      const entities = Array.isArray(this._config.entities)
+        ? this._config.entities.map((e) => (typeof e === "string" ? e : e?.entity)).filter(Boolean)
+        : DEFAULTS.entities;
+      this._form.data = { ...DEFAULTS, ...this._config, entities };
     }
   }
 

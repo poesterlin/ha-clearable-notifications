@@ -14,6 +14,7 @@ CONF_SEVERITY: Final = "severity"
 CONF_ICON: Final = "icon"
 CONF_AUTO_CLEAR_AFTER: Final = "auto_clear_after"
 CONF_PERSISTENT_NOTIFICATION: Final = "persistent_notification"
+CONF_NOTIFY_MOBILE: Final = "notify_mobile"
 
 SEVERITY_INFO: Final = "info"
 SEVERITY_WARNING: Final = "warning"
@@ -27,6 +28,11 @@ SEVERITY_NONE: Final = "none"
 CONF_AUTO_CLEAR_DEFAULTS: Final = {
     severity: f"auto_clear_{severity}" for severity in SEVERITIES
 }
+# Hub options: Companion app devices to push notifications to, and the lowest
+# severity that is pushed.
+CONF_MOBILE_DEVICES: Final = "mobile_devices"
+CONF_MOBILE_MIN_SEVERITY: Final = "mobile_min_severity"
+
 DEFAULT_HUB_OPTIONS: Final = {
     CONF_AUTO_CLEAR_DEFAULTS[SEVERITY_INFO]: {"hours": 1, "minutes": 0, "seconds": 0},
 }

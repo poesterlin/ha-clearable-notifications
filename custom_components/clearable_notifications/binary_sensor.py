@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import persistent_notification
 from homeassistant.components.binary_sensor import BinarySensorEntity
-from homeassistant.config_entries import ConfigSubentry
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentry
 from homeassistant.const import STATE_ON
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -36,6 +36,7 @@ from .const import (
     CONF_AUTO_CLEAR_DEFAULTS,
     CONF_ICON,
     CONF_MESSAGE,
+    CONF_NOTIFY_MOBILE,
     CONF_PERSISTENT_NOTIFICATION,
     CONF_SEVERITY,
     CONF_TITLE,
@@ -75,11 +76,16 @@ def _iso(value: datetime | None) -> str | None:
 
 
 def _parse(value: Any) -> datetime | None:
+    parsed: datetime | None = None
     if isinstance(value, datetime):
-        return value
-    if isinstance(value, str):
-        return dt_util.parse_datetime(value)
-    return None
+        parsed = value
+    elif isinstance(value, str):
+        parsed = dt_util.parse_datetime(value)
+    if parsed is None:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=dt_util.UTC)
+    return dt_util.as_utc(parsed)
 
 
 class ClearableNotificationEntity(RestoreEntity, BinarySensorEntity):
@@ -130,6 +136,16 @@ class ClearableNotificationEntity(RestoreEntity, BinarySensorEntity):
     def notification_id(self) -> str:
         """Stable ID of the notification (its subentry ID)."""
         return self._notification_id
+
+    @property
+    def acknowledged(self) -> bool:
+        """Whether the active notification has been acknowledged."""
+        return self._acknowledged
+
+    @property
+    def notify_mobile(self) -> bool:
+        """Whether the notification is sent to the hub's phones."""
+        return self._config.get(CONF_NOTIFY_MOBILE, True)
 
     @property
     def title(self) -> str | None:
@@ -200,11 +216,33 @@ class ClearableNotificationEntity(RestoreEntity, BinarySensorEntity):
         """Stop timers and unregister from the hub."""
         self._cancel_auto_clear()
         self._entry.runtime_data.notifications.pop(self.entity_id, None)
-        async_dispatcher_send(self.hass, signal_updated(self._entry.entry_id))
+        if self._notification_id not in self._entry.subentries:
+            # Deleted: take it off the phones and the sidebar as well.
+            mobile = self._entry.runtime_data.mobile
+            if mobile is not None and self.is_on and not self._acknowledged:
+                mobile.async_remove(self._notification_id)
+            if self._config.get(CONF_PERSISTENT_NOTIFICATION):
+                self._attr_is_on = False
+                persistent_notification.async_dismiss(self.hass, self._persistent_id)
+        if self._entry.state is ConfigEntryState.LOADED:
+            async_dispatcher_send(self.hass, signal_updated(self._entry.entry_id))
+
+    async def async_removed_from_registry(self) -> None:
+        """Dismiss any mirrored sidebar notification when deleted from registry."""
+        if self._config.get(CONF_PERSISTENT_NOTIFICATION):
+            self._attr_is_on = False
+            persistent_notification.async_dismiss(self.hass, self._persistent_id)
+
+    @callback
+    def async_registry_entry_updated(self) -> None:
+        """Refresh summary sensors if the entity's friendly name changes."""
+        self._async_publish()
 
     def _restore(self, is_on: bool, attrs: Any) -> None:
         self._attr_is_on = is_on
-        if attrs.get(ATTR_SEVERITY) in SEVERITY_RANK:
+        if (is_on or attrs.get(ATTR_ACTIVATED_AT)) and attrs.get(
+            ATTR_SEVERITY
+        ) in SEVERITY_RANK:
             self._severity = attrs[ATTR_SEVERITY]
         self._title = attrs.get(ATTR_TITLE)
         self._message = attrs.get(ATTR_MESSAGE)
@@ -327,10 +365,12 @@ class ClearableNotificationEntity(RestoreEntity, BinarySensorEntity):
     def _auto_clear_delay(self) -> timedelta | None:
         # The notification's own setting wins (an explicit 0 disables
         # auto-clear); otherwise use the hub default for the current severity.
-        raw = self._config.get(CONF_AUTO_CLEAR_AFTER) or self._entry.options.get(
-            CONF_AUTO_CLEAR_DEFAULTS[self._severity]
-        )
-        if not raw:
+        own = self._config.get(CONF_AUTO_CLEAR_AFTER)
+        if own not in (None, "", {}):
+            raw = own
+        else:
+            raw = self._entry.options.get(CONF_AUTO_CLEAR_DEFAULTS[self._severity])
+        if raw in (None, "", {}):
             return None
         delay = cv.time_period(raw)
         return delay if delay.total_seconds() > 0 else None
@@ -371,6 +411,7 @@ class ClearableNotificationEntity(RestoreEntity, BinarySensorEntity):
             update_type == persistent_notification.UpdateType.REMOVED
             and self._persistent_id in notifications
             and self.is_on
+            and not self._acknowledged
         ):
             self.hass.async_create_task(self.async_acknowledge())
 

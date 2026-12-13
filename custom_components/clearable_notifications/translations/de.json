@@ -7,12 +7,16 @@
         "data": {
           "auto_clear_info": "Info automatisch entfernen nach",
           "auto_clear_warning": "Warnungen automatisch entfernen nach",
-          "auto_clear_critical": "Kritische automatisch entfernen nach"
+          "auto_clear_critical": "Kritische automatisch entfernen nach",
+          "mobile_devices": "An Handys senden",
+          "mobile_min_severity": "Niedrigster Schweregrad für Handys"
         },
         "data_description": {
           "auto_clear_info": "Standard für Info-Benachrichtigungen. Leer lassen, um nie automatisch zu entfernen.",
           "auto_clear_warning": "Standard für Warnungen. Leer lassen, um nie automatisch zu entfernen.",
-          "auto_clear_critical": "Standard für kritische Benachrichtigungen. Leer lassen, um nie automatisch zu entfernen."
+          "auto_clear_critical": "Standard für kritische Benachrichtigungen. Leer lassen, um nie automatisch zu entfernen.",
+          "mobile_devices": "Handys mit der Home Assistant Companion App. Aktive Benachrichtigungen erscheinen dort und verschwinden, wenn sie entfernt oder gelesen werden. Gelesen oder Wegwischen auf dem Handy bestätigt die Benachrichtigung.",
+          "mobile_min_severity": "Weniger wichtige Benachrichtigungen werden nicht an Handys gesendet."
         }
       }
     },
@@ -37,7 +41,8 @@
             "message": "Nachricht",
             "icon": "Symbol",
             "auto_clear_after": "Automatisch entfernen nach",
-            "persistent_notification": "Auch im Benachrichtigungsbereich von Home Assistant anzeigen"
+            "persistent_notification": "Auch im Benachrichtigungsbereich von Home Assistant anzeigen",
+            "notify_mobile": "An Handys senden"
           },
           "data_description": {
             "name": "Wird für den Entitätsnamen verwendet, z. B. \"Gefrierschrank zu warm\".",
@@ -46,7 +51,8 @@
             "message": "Unterstützt Templates, z. B. `Gefrierschrank bei {{ states('sensor.freezer_temperature') }} °C`. Der Aktion übergebene Variablen sind ebenfalls verfügbar.",
             "icon": "Optional. Standardmäßig ein zum Schweregrad passendes Symbol.",
             "auto_clear_after": "Optional. Wird automatisch entfernt, so lange nach der letzten Aktivierung. Leer verwendet den Hub-Standard für den Schweregrad (unter Konfigurieren festgelegt); 0 entfernt nie automatisch.",
-            "persistent_notification": "Spiegelt die Benachrichtigung in die Glocke der Seitenleiste. Verwerfen dort bestätigt sie."
+            "persistent_notification": "Spiegelt die Benachrichtigung in die Glocke der Seitenleiste. Verwerfen dort bestätigt sie.",
+            "notify_mobile": "Sendet diese Benachrichtigung an die Handys, die auf der Integrationsseite unter Konfigurieren gewählt sind."
           }
         },
         "reconfigure": {
@@ -58,7 +64,8 @@
             "message": "Nachricht",
             "icon": "Symbol",
             "auto_clear_after": "Automatisch entfernen nach",
-            "persistent_notification": "Auch im Benachrichtigungsbereich von Home Assistant anzeigen"
+            "persistent_notification": "Auch im Benachrichtigungsbereich von Home Assistant anzeigen",
+            "notify_mobile": "An Handys senden"
           },
           "data_description": {
             "name": "Wird für den Entitätsnamen verwendet, z. B. \"Gefrierschrank zu warm\".",
@@ -67,7 +74,8 @@
             "message": "Unterstützt Templates, z. B. `Gefrierschrank bei {{ states('sensor.freezer_temperature') }} °C`. Der Aktion übergebene Variablen sind ebenfalls verfügbar.",
             "icon": "Optional. Standardmäßig ein zum Schweregrad passendes Symbol.",
             "auto_clear_after": "Optional. Wird automatisch entfernt, so lange nach der letzten Aktivierung. Leer verwendet den Hub-Standard für den Schweregrad (unter Konfigurieren festgelegt); 0 entfernt nie automatisch.",
-            "persistent_notification": "Spiegelt die Benachrichtigung in die Glocke der Seitenleiste. Verwerfen dort bestätigt sie."
+            "persistent_notification": "Spiegelt die Benachrichtigung in die Glocke der Seitenleiste. Verwerfen dort bestätigt sie.",
+            "notify_mobile": "Sendet diese Benachrichtigung an die Handys, die auf der Integrationsseite unter Konfigurieren gewählt sind."
           }
         }
       },
@@ -313,17 +321,21 @@
   "options": {
     "step": {
       "init": {
-        "title": "Standards für automatisches Entfernen",
-        "description": "Aktive Benachrichtigungen werden so lange nach ihrer letzten Aktivierung automatisch entfernt, sofern die Benachrichtigung keine eigene Zeit festlegt.",
+        "title": "Hub-Einstellungen",
+        "description": "Aktive Benachrichtigungen werden so lange nach ihrer letzten Aktivierung automatisch entfernt, sofern die Benachrichtigung keine eigene Zeit festlegt. Benachrichtigungen können außerdem an Handys mit der Companion App gesendet werden.",
         "data": {
           "auto_clear_info": "Info automatisch entfernen nach",
           "auto_clear_warning": "Warnungen automatisch entfernen nach",
-          "auto_clear_critical": "Kritische automatisch entfernen nach"
+          "auto_clear_critical": "Kritische automatisch entfernen nach",
+          "mobile_devices": "An Handys senden",
+          "mobile_min_severity": "Niedrigster Schweregrad für Handys"
         },
         "data_description": {
           "auto_clear_info": "Standard für Info-Benachrichtigungen. Leer lassen, um nie automatisch zu entfernen.",
           "auto_clear_warning": "Standard für Warnungen. Leer lassen, um nie automatisch zu entfernen.",
-          "auto_clear_critical": "Standard für kritische Benachrichtigungen. Leer lassen, um nie automatisch zu entfernen."
+          "auto_clear_critical": "Standard für kritische Benachrichtigungen. Leer lassen, um nie automatisch zu entfernen.",
+          "mobile_devices": "Handys mit der Home Assistant Companion App. Aktive Benachrichtigungen erscheinen dort und verschwinden, wenn sie entfernt oder gelesen werden. Gelesen oder Wegwischen auf dem Handy bestätigt die Benachrichtigung.",
+          "mobile_min_severity": "Weniger wichtige Benachrichtigungen werden nicht an Handys gesendet."
         }
       }
     }

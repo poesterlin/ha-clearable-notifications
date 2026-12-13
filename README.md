@@ -46,8 +46,23 @@ Requires Home Assistant 2025.10.0 or newer.
 | Icon | Optional. Defaults to an icon matching the current severity. |
 | Auto-clear after | Optional. Clears the notification this long after its last activation. Useful as a heartbeat. Overrides the hub defaults; leave empty to use the default for the severity of the current activation, or enter 0 to never auto-clear. |
 | Also show in the Home Assistant notification drawer | Mirrors the notification to the sidebar bell. |
+| Send to phones | On by default. Sends the notification to the phones chosen in the hub settings (see [Phones](#phones)). |
 
 To change a notification later, open the integration page, use the pencil (reconfigure) menu on its entry and save. Home Assistant reloads the integration; the current state of each notification is kept. The entity ID does not change when you rename a notification, only its friendly name.
+
+## Phones
+
+Notifications can be sent to phones running the Home Assistant Companion app (Android or iOS), and they stay in sync with Home Assistant:
+
+- Choose the phones with **Configure** on the integration page, under **Send to phones**. **Lowest severity sent to phones** keeps less severe notifications off them.
+- An active notification appears on each phone. Activating it again with a new text or severity replaces it there; an escalation alerts again, other changes update it quietly. Re-activating it with the same text (a heartbeat) sends nothing.
+- Clearing or acknowledging it, from anywhere, removes it from every phone.
+- The phone notification has **Mark as read** (acknowledges) and **Dismiss** (clears) buttons. Swiping it away on Android acknowledges it too.
+- Turn **Send to phones** off on a notification to keep only that one off the phones.
+
+On Android, each severity has its own notification channel ("Clearable notifications: info", "…: warning", "…: critical"). Android fixes a channel's sound and importance the first time it is used, so change them later in the Android settings for the Companion app. Warnings and critical notifications are sent with high priority so they arrive right away; critical ones are time-sensitive on iOS.
+
+Phones only receive changes. Notifications that are already active when you add a phone appear on it when they change next. The Companion app allows 500 cloud-delivered notifications per phone per day.
 
 ## Entities
 
@@ -286,7 +301,7 @@ With `hide_when_empty` the heading disappears together with the notifications, s
 
 `layout: compact` is the previous list in a regular card, with acknowledge and clear icon buttons per notification.
 
-The card's text follows the Home Assistant language (English and German). Tapping a notification opens its more-info dialog. Notifications are sorted by severity, then unread first, then newest first.
+The card's text follows the Home Assistant language (English and German). Tapping a notification opens its more-info dialog. Notifications are sorted unread first, then by severity, then newest first.
 
 A fuller example:
 

@@ -18,6 +18,7 @@ from pytest_homeassistant_custom_component.common import (
 from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from custom_components.clearable_notifications.const import DOMAIN, EVENT_NOTIFICATION
@@ -351,6 +352,17 @@ async def test_own_zero_auto_clear_means_never(
     _auto_clear_in(hass, "binary_sensor.heartbeat", None)
 
 
+async def test_own_numeric_zero_auto_clear_means_never(
+    hass: HomeAssistant, setup_hub, freezer: FrozenDateTimeFactory
+) -> None:
+    await setup_hub(
+        [make_subentry("sub_hb", "Heartbeat", {"message": "m", "auto_clear_after": 0})],
+        options={"auto_clear_info": HOUR},
+    )
+    await call(hass, "activate", "binary_sensor.heartbeat")
+    _auto_clear_in(hass, "binary_sensor.heartbeat", None)
+
+
 async def test_reactivation_restarts_auto_clear(
     hass: HomeAssistant, setup_hub, freezer: FrozenDateTimeFactory
 ) -> None:
@@ -467,6 +479,32 @@ async def test_acknowledge_action_keeps_mirror(hass: HomeAssistant, mirrored) ->
     assert _mirror(hass, "sub_mirror") is not None
 
 
+async def test_deleting_subentry_dismisses_mirror(
+    hass: HomeAssistant, mirrored: MockConfigEntry
+) -> None:
+    events = async_capture_events(hass, EVENT_NOTIFICATION)
+    await call(hass, "activate", "binary_sensor.mirror")
+    assert _mirror(hass, "sub_mirror") is not None
+
+    hass.config_entries.async_remove_subentry(mirrored, "sub_mirror")
+    await hass.async_block_till_done()
+
+    assert _mirror(hass, "sub_mirror") is None
+    assert [e.data["type"] for e in events] == ["activated"]
+
+
+async def test_removing_hub_dismisses_mirror(
+    hass: HomeAssistant, mirrored: MockConfigEntry
+) -> None:
+    await call(hass, "activate", "binary_sensor.mirror")
+    assert _mirror(hass, "sub_mirror") is not None
+
+    await hass.config_entries.async_remove(mirrored.entry_id)
+    await hass.async_block_till_done()
+
+    assert _mirror(hass, "sub_mirror") is None
+
+
 # ----------------------------------------------------------------- restore
 
 
@@ -558,6 +596,47 @@ async def test_restore_pending_auto_clear_is_rescheduled(
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert hass.states.get(LAUNDRY_E).state == "off"
+
+
+async def test_restore_naive_auto_clear_timestamp(
+    hass: HomeAssistant, setup_hub
+) -> None:
+    past_naive = (dt_util.utcnow() - timedelta(hours=1)).replace(tzinfo=None).isoformat()
+    mock_restore_cache(
+        hass,
+        [
+            State(
+                LAUNDRY_E,
+                "on",
+                {"severity": "info", "message": "m", "auto_clear_at": past_naive},
+            )
+        ],
+    )
+    await setup_hub()
+    assert hass.states.get(LAUNDRY_E).state == "off"
+
+
+async def test_registry_name_change_updates_summary(
+    hass: HomeAssistant, hub: MockConfigEntry
+) -> None:
+    await call(hass, "activate", LAUNDRY_E)
+    assert (
+        hass.states.get("sensor.clearable_notifications_current_title").state
+        == "Laundry"
+    )
+
+    ent_reg = er.async_get(hass)
+    ent_reg.async_update_entity(LAUNDRY_E, name="Washing machine")
+    await hass.async_block_till_done()
+
+    assert (
+        hass.states.get("sensor.clearable_notifications_current_title").state
+        == "Washing machine"
+    )
+    notes = hass.states.get("sensor.clearable_notifications_active").attributes[
+        "notifications"
+    ]
+    assert notes[0]["name"] == "Washing machine"
 
 
 async def test_restore_recreates_mirror_unless_acknowledged(

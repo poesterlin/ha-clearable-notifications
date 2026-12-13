@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .const import (
     ATTR_ACKNOWLEDGED,
@@ -72,6 +73,15 @@ def hub_device_info(entry: NotificationsConfigEntry) -> DeviceInfo:
     )
 
 
+def _timestamp(value: Any) -> float:
+    """Return a UTC epoch timestamp for chronological sorting, or -inf if missing."""
+    if isinstance(value, str) and (parsed := dt_util.parse_datetime(value)) is not None:
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=dt_util.UTC)
+        return parsed.timestamp()
+    return float("-inf")
+
+
 def active_notifications(
     hass: HomeAssistant, entry: NotificationsConfigEntry
 ) -> list[dict[str, Any]]:
@@ -93,7 +103,7 @@ def active_notifications(
                 ATTR_ACTIVATED_AT: attrs.get(ATTR_ACTIVATED_AT),
             }
         )
-    items.sort(key=lambda i: i[ATTR_ACTIVATED_AT] or "", reverse=True)
+    items.sort(key=lambda i: _timestamp(i[ATTR_ACTIVATED_AT]), reverse=True)
     items.sort(key=lambda i: SEVERITY_RANK.get(i[ATTR_SEVERITY], 0), reverse=True)
     return items
 
